@@ -74,16 +74,28 @@ class MainActivity : Activity() {
         logView.text = "Scanning & streaming to $targetIp:$targetPort...\n"
     }
 
+    private var rawCount = 0
+
     private val scanCallback = object : ScanCallback() {
+        override fun onScanFailed(errorCode: Int) {
+            runOnUiThread { logView.text = "SCAN FAILED! Error code: $errorCode\n" }
+        }
+
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val data = result.scanRecord?.getManufacturerSpecificData(0x004C) ?: return
-            if (data.size < 23 || data[0].toInt() != 0x02 || data[1].toInt() != 0x15) return
+            rawCount++
+            val data = result.scanRecord?.getManufacturerSpecificData(0x004C)
+            if (data == null || data.size < 23 || data[0].toInt() != 0x02 || data[1].toInt() != 0x15) {
+                runOnUiThread {
+                    logView.text = "Raw BLE seen: $rawCount (No iBeacon yet)\nLast: ${result.device.address} | ${result.rssi} dBm"
+                }
+                return
+            }
 
             val minor = ((data[20].toInt() and 0xFF) shl 8) or (data[21].toInt() and 0xFF)
             val rssi = result.rssi
             val json = """{"type":"ble","minor":$minor,"rssi":$rssi}"""
 
-            runOnUiThread { logView.text = "Minor: $minor | RSSI: $rssi dBm\n" }
+            runOnUiThread { logView.text = "IBEACON FOUND!\nMinor: $minor | RSSI: $rssi dBm\nRaw seen: $rawCount" }
 
             executor.execute {
                 try {
